@@ -38,7 +38,7 @@ Cosine-эмбеддинги нормализуются; confidence – веро�
 
 ```bash
 gh auth login
-gh repo clone SegFaultEnjoyer88005553535/support-router
+gh repo clone SegmentationFaultDev/support-router
 cd support-router
 uv sync --locked
 gh release download v0.1.0 --pattern artifacts.tar.gz
