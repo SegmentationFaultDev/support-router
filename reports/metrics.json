@@ -1,0 +1,27 @@
+{
+  "dataset": "PolyAI/banking77",
+  "data_revision": "1846984189f2bc0ac51c6fc3a600fa9e1714e0c6",
+  "encoder_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "seed": 42,
+  "train_rows_removed_as_duplicates_or_test_overlaps": 10,
+  "train": 7994,
+  "validation": 1999,
+  "test": 3080,
+  "split_sha256": "36f07a19fcd39abf5dba5d8b5ea6fcf4c90ac2260fe09227b4e1614dde8832bd",
+  "models": {
+    "tfidf": {
+      "accuracy": 0.8801948051948052,
+      "macro_f1": 0.880627313345727,
+      "threshold": 0.39,
+      "coverage": 0.750974025974026,
+      "accepted_accuracy": 0.9571984435797666
+    },
+    "bert": {
+      "accuracy": 0.9279220779220779,
+      "macro_f1": 0.927735478762871,
+      "threshold": 0.42,
+      "coverage": 0.9483766233766234,
+      "accepted_accuracy": 0.9520712084902431
+    }
+  }
+}

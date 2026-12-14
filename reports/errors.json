@@ -1,0 +1,20 @@
+[
+  {
+    "text": "How do I locate my card?",
+    "expected": "card_arrival",
+    "predicted": "lost_or_stolen_card",
+    "confidence": 0.4899043235597856
+  },
+  {
+    "text": "When will I get my card?",
+    "expected": "card_arrival",
+    "predicted": "card_delivery_estimate",
+    "confidence": 0.692252969907296
+  },
+  {
+    "text": "How long does a card delivery take?",
+    "expected": "card_arrival",
+    "predicted": "card_delivery_estimate",
+    "confidence": 0.8798739787559546
+  }
+]
