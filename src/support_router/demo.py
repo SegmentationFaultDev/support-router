@@ -1,12 +1,17 @@
 import gradio as gr
+from pydantic import ValidationError
 
-from .api import get_router
+from .api import MAX_TEXT_LENGTH, MIN_TEXT_LENGTH, Ticket, get_router
 
 
 def route(text):
-    if not text or len(text.strip()) < 3 or len(text) > 4000:
-        raise gr.Error("Enter 3–4000 characters")
-    return get_router().predict(text.strip())
+    try:
+        ticket = Ticket(text=text)
+    except ValidationError as error:
+        raise gr.Error(
+            f"Enter {MIN_TEXT_LENGTH}–{MAX_TEXT_LENGTH} characters using English letters, digits, spaces and punctuation"
+        ) from error
+    return get_router(ticket.model).predict(ticket.text)
 
 
 with gr.Blocks(title="Support Router") as demo:

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { TEXT_CHARACTER_ERROR, TEXT_VALIDATION_ERROR } from './validation';
 
 const automatic = {
   intent: 'lost_or_stolen_card',
@@ -34,6 +35,12 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Support Router interface', () => {
   it('disables submission for blank, short and oversized requests', () => {
     render(<App />);
+    expect(screen.queryByText('На английском')).toBeNull();
+    expect(
+      screen
+        .getByRole('link', { name: 'Support Router – главная' })
+        .getAttribute('href'),
+    ).toBe('/support-router/');
     const text = screen.getByRole('textbox', { name: 'Текст обращения' });
     const submit = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Определить очередь',
@@ -45,6 +52,83 @@ describe('Support Router interface', () => {
     fireEvent.change(text, { target: { value: 'x'.repeat(4000) } });
     expect(submit.disabled).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'Моя карта украдена',
+    'My cаrd was stolen',
+    'Mon café',
+    'Help 😊',
+    '中文文本',
+    '123٤',
+    'Question\u200b',
+    'help\x00',
+    'Help\u2028',
+  ])('blocks unsupported characters in %j', (value) => {
+    render(<App />);
+    const text = screen.getByRole('textbox');
+    fireEvent.change(text, { target: { value } });
+    expect(screen.getByRole('alert').textContent).toBe(TEXT_CHARACTER_ERROR);
+    expect(text.getAttribute('aria-invalid')).toBe('true');
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Определить очередь' })
+        .disabled,
+    ).toBe(true);
+    fireEvent.submit(text.closest('form')!);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts English text, digits, punctuation and line breaks', () => {
+    render(<App />);
+    const text = screen.getByRole('textbox');
+    const submit = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Определить очередь',
+    });
+    for (const value of [
+      'Can I transfer $125.50 (fee: 1%)? Reference #42.',
+      'My card isn’t working – can you help?',
+      'Hello,\nMy transfer #12 is pending.\r\nThanks!\t',
+      '123',
+    ]) {
+      fireEvent.change(text, { target: { value } });
+      expect(submit.disabled).toBe(false);
+      expect(text.getAttribute('aria-invalid')).toBe('false');
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+  });
+
+  it('keeps invalid text blocked across model changes and allows correcting it', async () => {
+    render(<App />);
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(text, { target: { value: 'Моя карта' } });
+    await userEvent.click(screen.getByRole('button', { name: 'TF-IDF + логрег' }));
+    expect(text.value).toBe('Моя карта');
+    expect(screen.getByRole('alert').textContent).toBe(TEXT_CHARACTER_ERROR);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Определить очередь' })
+        .disabled,
+    ).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(text, { target: { value: 'My card was stolen' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(text.getAttribute('aria-invalid')).toBe('false');
+    await userEvent.click(screen.getByRole('button', { name: 'Определить очередь' }));
+    expect(await screen.findByRole('heading', { name: 'Безопасность' })).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      text: 'My card was stolen',
+      model: 'tfidf',
+    });
+  });
+
+  it('displays the validation error returned by the API', async () => {
+    fetchMock.mockResolvedValueOnce(response({ detail: 'Invalid text' }, 422));
+    render(<App />);
+    await submitExample();
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      TEXT_VALIDATION_ERROR,
+    );
+    expect(screen.queryByRole('heading', { name: 'Безопасность' })).toBeNull();
   });
 
   it('submits the trimmed text and displays the actual routing result', async () => {
@@ -59,10 +143,11 @@ describe('Support Router interface', () => {
     expect(screen.getByText('Можно направить автоматически')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, options] = fetchMock.mock.calls[0];
-    expect(url).toBe('/predict');
+    expect(url).toBe('/support-router/predict');
     expect(options?.method).toBe('POST');
     expect(JSON.parse(String(options?.body))).toEqual({
       text: 'My card was stolen. How can I block it?',
+      model: 'bert',
     });
   });
 
@@ -101,6 +186,11 @@ describe('Support Router interface', () => {
       screen.getByRole<HTMLButtonElement>('button', { name: 'Личные данные' }).disabled,
     ).toBe(true);
     expect(screen.getByText('Анализируем обращение')).toBeTruthy();
+    for (const name of ['MiniLM + логрег', 'TF-IDF + логрег']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(
+        true,
+      );
+    }
     fireEvent.submit(screen.getByRole('textbox').closest('form')!);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(async () => finish(response(automatic)));
@@ -160,6 +250,50 @@ describe('Support Router interface', () => {
       'Сервис вернул некорректный результат. Повторите попытку.',
     );
     expect(screen.queryByRole('heading', { name: 'Безопасность' })).toBeNull();
+  });
+
+  it('switches models without changing the text or reusing the previous result', async () => {
+    fetchMock
+      .mockResolvedValueOnce(response(automatic))
+      .mockResolvedValueOnce(response({ ...automatic, confidence: 0.62 }));
+    render(<App />);
+    const neural = screen.getByRole('button', { name: 'MiniLM + логрег' });
+    const classical = screen.getByRole('button', { name: 'TF-IDF + логрег' });
+    expect(neural.getAttribute('aria-pressed')).toBe('true');
+    await submitExample();
+    await screen.findByRole('heading', { name: 'Безопасность' });
+    await userEvent.click(neural);
+    expect(screen.getByRole('heading', { name: 'Безопасность' })).toBeTruthy();
+    await userEvent.click(classical);
+    expect(classical.getAttribute('aria-pressed')).toBe('true');
+    expect(neural.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('heading', { name: 'Безопасность' })).toBeNull();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(
+      'My card was stolen. How can I block it?',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Определить очередь' }));
+    await screen.findByRole('heading', { name: 'Безопасность' });
+    expect(screen.getByText(/62\s*%/)).toBeTruthy();
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      text: 'My card was stolen. How can I block it?',
+      model: 'tfidf',
+    });
+    await userEvent.click(neural);
+    expect(neural.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('heading', { name: 'Безопасность' })).toBeNull();
+  });
+
+  it('clears a model error when selecting the other classifier', async () => {
+    fetchMock.mockResolvedValueOnce(response({ detail: 'Artifacts missing' }, 503));
+    render(<App />);
+    await submitExample();
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'TF-IDF + логрег' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Определить очередь' }));
+    await screen.findByRole('heading', { name: 'Безопасность' });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).model).toBe('tfidf');
   });
 
   it('aborts an in-flight request on unmount', async () => {

@@ -1,3 +1,8 @@
+import { TEXT_VALIDATION_ERROR } from './validation';
+
+export type ClassifierModel = 'bert' | 'tfidf';
+export const DEFAULT_MODEL: ClassifierModel = 'bert';
+
 export interface Prediction {
   intent: string;
   queue: string;
@@ -21,13 +26,17 @@ function isPrediction(value: unknown): value is Prediction {
   );
 }
 
-export async function predict(text: string, signal: AbortSignal): Promise<Prediction> {
+export async function predict(
+  text: string,
+  signal: AbortSignal,
+  model: ClassifierModel = DEFAULT_MODEL,
+): Promise<Prediction> {
   let response: Response;
   try {
-    response = await fetch('/predict', {
+    response = await fetch(`${import.meta.env.BASE_URL}predict`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, model }),
       signal,
     });
   } catch (error) {
@@ -39,7 +48,7 @@ export async function predict(text: string, signal: AbortSignal): Promise<Predic
       throw new Error('Модель пока недоступна. Попробуйте позже.');
     }
     if (response.status === 422) {
-      throw new Error('Введите обращение длиной от 3 до 4000 символов.');
+      throw new Error(TEXT_VALIDATION_ERROR);
     }
     throw new Error('Не удалось обработать обращение. Повторите попытку.');
   }

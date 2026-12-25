@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactElement } from 'react';
-import { predict } from './api';
-import type { Prediction } from './api';
+import { DEFAULT_MODEL, predict } from './api';
+import type { ClassifierModel, Prediction } from './api';
+import {
+  hasAllowedTextCharacters,
+  MAX_TEXT_LENGTH,
+  MIN_TEXT_LENGTH,
+  TEXT_CHARACTER_ERROR,
+} from './validation';
 
-const MAX_LENGTH = 4000;
+const MODEL_OPTIONS = [
+  { id: 'bert', label: 'MiniLM + логрег' },
+  { id: 'tfidf', label: 'TF-IDF + логрег' },
+] as const;
 const EXAMPLES = [
   { title: 'Украденная карта', text: 'My card was stolen. How can I block it?' },
   { title: 'Задержка перевода', text: 'My bank transfer has not arrived yet' },
@@ -76,17 +85,29 @@ function Result({ prediction }: { prediction: Prediction | null }): ReactElement
 }
 
 export function App(): ReactElement {
+  const [model, setModel] = useState<ClassifierModel>(DEFAULT_MODEL);
   const [text, setText] = useState('');
   const [prediction, setPrediction] = useState<Prediction | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const valid = text.trim().length >= 3 && text.length <= MAX_LENGTH;
+  const characterError = hasAllowedTextCharacters(text) ? '' : TEXT_CHARACTER_ERROR;
+  const valid =
+    !characterError &&
+    text.trim().length >= MIN_TEXT_LENGTH &&
+    text.length <= MAX_TEXT_LENGTH;
 
   useEffect(() => () => request.current?.abort(), []);
 
   function changeText(value: string): void {
     setText(value);
+    setPrediction(null);
+    setError('');
+  }
+
+  function changeModel(value: ClassifierModel): void {
+    if (value === model || request.current) return;
+    setModel(value);
     setPrediction(null);
     setError('');
   }
@@ -100,7 +121,7 @@ export function App(): ReactElement {
     setPrediction(null);
     setError('');
     try {
-      setPrediction(await predict(text.trim(), controller.signal));
+      setPrediction(await predict(text.trim(), controller.signal, model));
     } catch (failure) {
       if (!controller.signal.aborted) {
         setError(
@@ -118,7 +139,11 @@ export function App(): ReactElement {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Support Router – главная">
+        <a
+          className="brand"
+          href={import.meta.env.BASE_URL}
+          aria-label="Support Router – главная"
+        >
           <span className="brand-mark" aria-hidden="true">
             sr
           </span>
@@ -139,30 +164,53 @@ export function App(): ReactElement {
           <section className="panel input-panel" aria-labelledby="input-title">
             <div className="panel-heading">
               <h2 id="input-title">Обращение</h2>
-              <span className="language-badge">На английском</span>
             </div>
             <form onSubmit={submit}>
+              <fieldset className="model-picker">
+                <legend>Модель классификации</legend>
+                <div className="model-options">
+                  {MODEL_OPTIONS.map((option) => (
+                    <button
+                      type="button"
+                      key={option.id}
+                      aria-pressed={model === option.id}
+                      disabled={busy}
+                      onClick={() => changeModel(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
               <label htmlFor="ticket">Текст обращения</label>
               <p className="field-description" id="ticket-description">
-                Введите банковское обращение на английском языке.
+                Используйте английские буквы, цифры и знаки препинания.
               </p>
               <textarea
                 id="ticket"
                 lang="en"
-                aria-describedby="ticket-description character-count"
+                aria-describedby={`ticket-description character-count${characterError ? ' ticket-validation' : ''}`}
+                aria-invalid={Boolean(characterError)}
                 placeholder="Например: My card was stolen. How can I block it?"
                 value={text}
                 onChange={(event) => changeText(event.currentTarget.value)}
-                maxLength={MAX_LENGTH}
+                maxLength={MAX_TEXT_LENGTH}
                 disabled={busy}
                 spellCheck={false}
               />
               <div className="field-footer">
-                <span>От 3 до 4000 символов</span>
+                <span>
+                  От {MIN_TEXT_LENGTH} до {MAX_TEXT_LENGTH} символов
+                </span>
                 <output id="character-count">
-                  {text.length} / {MAX_LENGTH}
+                  {text.length} / {MAX_TEXT_LENGTH}
                 </output>
               </div>
+              {characterError && (
+                <p id="ticket-validation" className="input-error" role="alert">
+                  {characterError}
+                </p>
+              )}
               <button className="submit-button" type="submit" disabled={!valid || busy}>
                 <span>{busy ? 'Определяем очередь…' : 'Определить очередь'}</span>
                 <span aria-hidden="true">{busy ? '…' : '↗'}</span>
