@@ -7,3 +7,5 @@ data/
 artifacts/
 *.tar.gz
 .DS_Store
+frontend/node_modules/
+src/support_router/web/app/

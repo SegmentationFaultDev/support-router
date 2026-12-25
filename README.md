@@ -3,8 +3,6 @@
 Распознаёт интент англоязычного банковского обращения и направляет его в очередь;
 неуверенные ответы отправляет на ручной разбор.
 
-![Реальная работа демо](docs/demo.gif)
-
 ## Результат
 
 | Модель | Accuracy | Macro-F1 | Доля автоматических решений | Accuracy на этой доле |
@@ -28,29 +26,34 @@ Transformer семейства BERT, без дообучения энкодер�
 gh auth login
 gh repo clone SegmentationFaultDev/support-router
 cd support-router
+cd frontend
+npm ci
+npm run build
+cd ..
 uv sync --locked
 gh release download v0.1.0 --pattern artifacts.tar.gz
 tar -xzf artifacts.tar.gz
 shasum -a 256 -c artifacts/SHA256SUMS
-uv run python -m support_router.demo
+uv run uvicorn support_router.api:app --host 127.0.0.1 --port 8001
 ```
 
-Перейдите в http://127.0.0.1:7860. Демо содержит три готовых примера и не создаёт публичную ссылку.
+Перейдите на http://127.0.0.1:8001. Интерфейс на React и TypeScript показывает категорию, очередь, уверенность классификатора и необходимость ручного разбора.
 На первом запуске Hugging Face скачает закреплённые версии базовых моделей.
 
-```bash
-uv run uvicorn support_router.api:app --host 127.0.0.1 --port 8000
-```
-
-API-документация: http://127.0.0.1:8000/docs. `/health` проверяет процесс;
+API-документация: http://127.0.0.1:8001/docs. `/health` проверяет процесс;
 модель загружается лениво при первом запросе. При отсутствии артефактов API отвечает 503.
 
 ```bash
+cd frontend
+npm run format:check
+npm test
+npm run build
+cd ..
 uv run pytest -q
 uv run ruff check .
 uv run ruff format --check .
 docker build -t support-router .
-docker run --rm -p 127.0.0.1:8000:8000 support-router
+docker run --rm -p 127.0.0.1:8001:8000 support-router
 ```
 
 ## Данные и лицензии

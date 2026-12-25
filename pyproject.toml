@@ -25,6 +25,9 @@ dependencies = [
 requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+artifacts = ["src/support_router/web/app/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/support_router"]
 
